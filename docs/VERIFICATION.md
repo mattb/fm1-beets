@@ -2,6 +2,26 @@
 
 # Current verification record
 
+## Launchpad controllers — 2026-11-30
+
+Device, native and WASM builds and the full regression suite passed against
+unmodified upstream fm1-base `0a31f39`. Native scenarios cover both MK3 profiles,
+their USB cables, Programmer/Live mode commands, unplug cleanup, USB-role changes
+and device-mode boot. WASM tests exercise the original Norns gestures on both
+voices, eligibility, Amen selection and expired-relay cleanup.
+
+The real Mini MK3 passed a webcam-observed sweep of all 64 grid LEDs. Four coloured
+corners established orientation; a projective transform accounted for the angled
+view. The real FM1 then passed 120 control assertions through the Mac relay,
+including camera confirmation of probability LED changes for A and B. A stale
+telemetry report for held effects was fixed and the hardware test rerun successfully.
+Analog output was muted during tests, musical settings restored without Save,
+and transport left stopped. [Machine-readable results](verification/launchpad.json).
+
+These controls were injected as logical MIDI presses. Physical switch scanning,
+Pro MK3 hardware and a direct powered-hub host connection remain separate checks.
+Webcam images stay in the ignored local build directory.
+
 ## Multichannel branch — 2026-10-31
 
 Firmware, native and WASM builds and the full Beets suite passed. Default engine

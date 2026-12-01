@@ -169,4 +169,7 @@ For another instrument, see the [Norns porting guide](docs/NORNS-PORTING.md) and
 
 Channels 1 and 2 control decks A and B. Notes 36–43 trigger slices, Program Change 0–9 selects loops, and absolute CCs cover the remaining controls. See [the complete map](docs/MIDI-CONTROL.md). The existing JSON SysEx stream supplies state feedback.
 
+Launchpad Mini MK3 and Pro MK3 have a [Norns-style grid layout with pad LED
+feedback](docs/LAUNCHPAD.md), through a Mac relay or the FM1's USB host mode.
+
 The project now uses unmodified upstream fm1-base. [Migration notes](docs/UPSTREAM-MIGRATION.md) document retired fork features, including custom USB channel names and nonblocking SysEx guarantees.

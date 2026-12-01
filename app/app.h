@@ -4,6 +4,7 @@
 #pragma once
 #include <stdint.h>
 #include "plat.h"
+#define APP_USB_HOST_NAME
 #define APP_NAME "BEETS"
 #define APP_SPLASH_RGB RGB(220, 238, 110)
 #define APP_BLOCK 256u

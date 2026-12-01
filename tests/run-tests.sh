@@ -44,4 +44,6 @@ app/build/host/beets_host app/build/tests/telemetry-scenario.txt app/build/tests
 .venv/bin/python tests/telemetry_host_capture.py app/build/tests/host-telemetry.syx | tee app/build/tests/telemetry-host.log
 node tests/wasm-smoke.mjs | tee app/build/tests/wasm.log
 node tests/midi-control-wasm.mjs | tee app/build/tests/midi-control.log
+app/build/host/beets_host app/tests/launchpad.txt app/build/tests/host | tee app/build/tests/launchpad-host.log
+node tests/launchpad-wasm.mjs | tee app/build/tests/launchpad-wasm.log
 printf 'All Beets tests passed. Evidence: app/build/tests/\n'

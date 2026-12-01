@@ -6,6 +6,7 @@
 #include "telemetry_stream.h"
 #include "midi_clock.h"
 #include "midi_control.h"
+#include "launchpad.h"
 #if FM1B_UAC_CH != 6
 #error "Beets requires six USB audio capture channels"
 #endif
@@ -69,6 +70,7 @@ void app_init(void)
         beets_restore(&saved);
     beets_clock_init();
     beets_control_init();
+    beets_launchpad_init();
     beets_snapshot();
 }
 static int32_t beets_usb_stems[APP_BLOCK * 4u];
@@ -78,6 +80,11 @@ void app_render(int32_t *lr, uint32_t n, uint32_t master_q12)
     beets_clock_poll(plat_ms());
     while (plat_midi_in(&pkt, &port)) {
         if (beets_clock_receive(pkt, port, plat_midi_in_from(), plat_ms())) continue;
+        int action = port == PORT_USB ? beets_launchpad_receive(pkt) : 0;
+        if (action) {
+            if (action == 1) { beets_ui.dirty = 1; beets_stream_changed(); }
+            continue;
+        }
         if (beets_control_receive(pkt)) { beets_ui.dirty = 1; beets_stream_changed(); }
 
     }
@@ -165,7 +172,7 @@ static void beets_input(void)
     }
     if (down & (1u << B_SEQ)) { engine_auto(d, !beets_ui.state.lane[d].auto_next); beets_ui.dirty = 1; }
     if (down & (1u << B_REC)) { engine_trigger(0, beets_ui.state.lane[0].first); engine_trigger(1, beets_ui.state.lane[1].first); }
-    if (down & (1u << B_SAVE)) save = 1;
+    if (!edit && (down & (1u << B_SAVE))) save = 1;
     {
         uint32_t mask = beets_ui.state.lane[d].loop_mask; int changed = 0;
         for (i = 0; i < 10; i++) if (fresh >> beets_black[i] & 1u) {
@@ -199,7 +206,10 @@ static void beets_input(void)
         }
         if (edit && changed) engine_masks(d, mask, beets_ui.state.lane[d].loop_mask);
         if (!edit && changed && count >= 2) { engine_range(d, first, last); engine_trigger(d, first); beets_ui.dirty = 1; }
-        engine_force(d, d == beets_ui.reverse_deck || beets_control_reverse(d), d == beets_ui.stutter_deck || beets_control_stutter(d));
+        int rev = d == beets_ui.reverse_deck || beets_control_reverse(d) || beets_launchpad_reverse(d);
+        int stut = d == beets_ui.stutter_deck || beets_control_stutter(d) || beets_launchpad_stutter(d);
+        if (rev != beets_ui.state.lane[d].force_reverse || stut != beets_ui.state.lane[d].force_stutter) beets_stream_changed();
+        engine_force(d, rev, stut);
     }
     d = beets_ui.focus;
     for (i = 0; i < NE; i++) if ((e = plat_enc(i)) != 0) {
@@ -216,6 +226,13 @@ static void beets_input(void)
     }
     engine_snapshot(&beets_ui.state);
     plat_unlock(irq);
+    if (edit && (down & (1u << B_SAVE))) {
+        if (beets_ui.state.playing) app_say("STOP TO CHANGE", "USB MODE");
+        else {
+            beets_launchpad_host_toggle();
+            app_say("USB", plat_usb_host_state() == USBH_OFF ? "HOST REQUESTED" : "DEVICE REQUESTED");
+        }
+    }
     beets_ui.keys = keys; beets_ui.buttons = btn;
     if (down & (1u << B_PLAY)) app_say(beets_ui.state.playing ? "PLAYING" : "STOPPED", "");
     if (down & (1u << B_SEL)) app_say("DECK A", beets_ui.state.lane[0].muted ? "MUTED" : "UNMUTED");
@@ -429,6 +446,7 @@ void app_loop(void)
 #if BEETS_PROFILE
     if (beets_profile_disabled()) { BP_END(0, total); return; }
 #endif
+    if (beets_launchpad_poll(beets_ui.focus)) beets_ui.dirty = 1;
     beets_stream_poll(plat_ms());
     BP_END(0, total);
 }

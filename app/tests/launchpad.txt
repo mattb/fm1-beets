@@ -1,0 +1,56 @@
+# Real app, simulated USB host. Mini uses cable 1; Pro uses cable 0.
+wait 100
+press EDIT
+tap SAVE
+release EDIT
+wait 100
+expect usbh 1
+expect store_writes 0
+usbh plug Launchpad_Mini_MK3
+wait 500
+expect usbh 2
+expect_out USBH 0xF0 0 0x20
+expect_out USBH 0x29 0x02 0x0D
+expect_out USBH 0x0E 0x01 0xF7
+# DAW cable 0 must not control Beets.
+usbh pkt 0990337F
+wait 50
+expect a_prob0 0
+usbh pkt 1990337F
+wait 50
+expect a_prob0 100
+usbh pkt 19901D7F
+wait 50
+expect a_reverse 1
+usbh unplug
+wait 100
+expect a_reverse 0
+expect usbh 1
+usbh plug Launchpad_Pro_MK3
+wait 500
+expect usbh 2
+expect_out USBH 0x29 0x02 0x0E
+# Right-side B selects the second voice. Bottom of first probability is 0%.
+usbh midi 0xB0 0x4F 0x7F
+wait 60
+expect focus 1
+usbh midi 0x90 0x33 0x7F
+wait 60
+expect b_prob0 100
+expect_out USBH 0x90 0x33 0x2D
+usbh midi 0x90 0x0B 0x7F
+wait 60
+expect b_prob0 0
+usbh midi 0x90 0x42 0x7F
+wait 60
+expect b_loop 8
+press EDIT
+tap SAVE
+release EDIT
+wait 100
+expect usbh 0
+expect_out USBH 0x0E 0x00 0xF7
+expect store_writes 0
+reboot
+wait 100
+expect usbh 0
