@@ -1,3 +1,5 @@
+> Historical hardware record: the multichannel measurements below used our archived fork. For the current upstream-base build and its validation limits, see [UPSTREAM-MIGRATION.md](UPSTREAM-MIGRATION.md).
+
 # Current verification record
 
 ## Multichannel branch — 2026-10-31

@@ -5,7 +5,8 @@
 #include "dsp/engine.h"
 #include "telemetry_stream.h"
 #include "midi_clock.h"
-#if FM1B_UAC_CHANNELS != 6
+#include "midi_control.h"
+#if FM1B_UAC_CH != 6
 #error "Beets requires six USB audio capture channels"
 #endif
 #define BEETS_SAVE_MAGIC 0x42545332u
@@ -67,6 +68,7 @@ void app_init(void)
     if ((saved_size == (int)sizeof saved || saved_size == (int)(sizeof saved - sizeof saved.output_split)) && saved.magic == BEETS_SAVE_MAGIC)
         beets_restore(&saved);
     beets_clock_init();
+    beets_control_init();
     beets_snapshot();
 }
 static int32_t beets_usb_stems[APP_BLOCK * 4u];
@@ -76,21 +78,21 @@ void app_render(int32_t *lr, uint32_t n, uint32_t master_q12)
     beets_clock_poll(plat_ms());
     while (plat_midi_in(&pkt, &port)) {
         if (beets_clock_receive(pkt, port, plat_midi_in_from(), plat_ms())) continue;
-        unsigned status = pkt >> 8 & 255u, note = pkt >> 16 & 127u, vel = pkt >> 24 & 127u;
-        if ((status & 0xf0u) == 0x90u && vel && note >= 36u && note < 44u)
-            engine_trigger((status & 15u) == 1u ? 1 : 0, (int)note - 36);
+        if (beets_control_receive(pkt)) { beets_ui.dirty = 1; beets_stream_changed(); }
 
     }
-    engine_render_stems(lr, beets_usb_stems, n, master_q12);
-}
-/* fm1-base calls this immediately after app_render, before physical output scaling. */
-void app_usb_capture(int32_t *capture, const int32_t *stereo, uint32_t n)
-{
-    uint32_t i, c;
-    for (i = 0; i < n; i++) {
-        capture[6u*i] = stereo[2u*i];
-        capture[6u*i+1u] = stereo[2u*i+1u];
-        for (c = 0; c < 4; c++) capture[6u*i+2u+c] = beets_usb_stems[4u*i+c];
+    engine_render_stems(lr, beets_usb_stems, n, beets_control_master(master_q12));
+    /* Upstream supplies the master; fill its four pre-master stem channels. */
+    for (uint32_t off = 0; off < n;) {
+        uint32_t run;
+        int16_t *out = plat_usb_ch(off, &run);
+        if (!out || !run) break;
+        if (run > n - off) run = n - off;
+        for (uint32_t i = 0; i < run; i++) for (uint32_t c = 0; c < 4; c++) {
+            int32_t v = (beets_usb_stems[(off + i) * 4u + c] + 128) >> 8;
+            out[i * PLAT_USB_CH_STRIDE + c] = (int16_t)(v > 32767 ? 32767 : v < -32768 ? -32768 : v);
+        }
+        off += run;
     }
 }
 void app_panic(void) { uint32_t irq = plat_lock(); beets_clock_play(0); engine_panic(); plat_unlock(irq); }
@@ -146,6 +148,8 @@ static void beets_input(void)
     input.buttons_down = down; input.buttons_up = beets_ui.buttons & ~btn;
     beets_snapshot();
     irq = plat_lock();
+    if (beets_control_focus >= 0) { beets_ui.focus = beets_control_focus; beets_control_focus = -1; }
+    if (beets_control_save) { save = 1; beets_control_save = 0; }
     if (down & (1u << B_OCTDN)) { beets_ui.focus = 0; beets_cat(msg, "FOCUS DECK A"); }
     if (down & (1u << B_OCTUP)) { beets_ui.focus = 1; beets_cat(msg, "FOCUS DECK B"); }
     d = beets_ui.focus;
@@ -195,7 +199,7 @@ static void beets_input(void)
         }
         if (edit && changed) engine_masks(d, mask, beets_ui.state.lane[d].loop_mask);
         if (!edit && changed && count >= 2) { engine_range(d, first, last); engine_trigger(d, first); beets_ui.dirty = 1; }
-        engine_force(d, d == beets_ui.reverse_deck, d == beets_ui.stutter_deck);
+        engine_force(d, d == beets_ui.reverse_deck || beets_control_reverse(d), d == beets_ui.stutter_deck || beets_control_stutter(d));
     }
     d = beets_ui.focus;
     for (i = 0; i < NE; i++) if ((e = plat_enc(i)) != 0) {
@@ -259,63 +263,72 @@ static void beets_input(void)
     beets_lights();
 }
 void app_input_only(void) { beets_input(); }
+/* Companion palette: flat fills on the LCD keep the original pixel budget. */
+#define BEETS_PAPER  RGB(242,243,236)
+#define BEETS_INK    RGB(36,43,44)
+#define BEETS_MUTED  RGB(87,96,88)
+#define BEETS_RULE   RGB(173,181,165)
+#define BEETS_PAD    RGB(226,228,214)
+#define BEETS_BLUE   RGB(0,100,160)
+#define BEETS_ORANGE RGB(184,59,12)
 static void beets_draw_lane(int d, int y)
 {
     BeetsLaneState *l = &beets_ui.state.lane[d];
-    uint16_t color = d ? RGB(110,190,255) : RGB(220,238,110);
+    uint16_t color = d ? BEETS_ORANGE : BEETS_BLUE;
     char t[32], n[12]; int i;
-    cv_begin(240, 56, C_BLACK);
+    cv_begin(240, 56, BEETS_PAPER);
     cv_text(5, 0, &FONT_B, d ? "B" : "A", color);
-    cv_text(24, 1, &FONT_XS, engine_loop_name(l->loop), C_WHITE);
-    if (l->muted) cv_text(166, 1, &FONT_XS, "MUTED", C_GRAY);
+    cv_text(24, 1, &FONT_XS, engine_loop_name(l->loop), BEETS_INK);
+    if (l->muted) cv_text(166, 1, &FONT_XS, "MUTED", BEETS_MUTED);
     else if (beets_ui.focus == d) cv_text(174, 1, &FONT_XS, "FOCUS", color);
     if (l->queued_loop >= 0) { beets_number(l->queued_loop + 1, n); t[0] = '>'; t[1] = 0; beets_cat(t, n); cv_text(140, 1, &FONT_XS, t, color); }
     for (i = 0; i < 8; i++) {
         int x = 5 + i * 29, in = i >= l->first && i <= l->last, on = i == l->slice && beets_ui.state.playing;
         int enabled = l->slice_mask >> i & 1u;
-        cv_rect(x, 20, 26, 25, enabled ? (on ? color : in ? C_DIM : C_LINE) : C_BLACK);
-        beets_number(i + 1, t); cv_text(x + 9, 24, &FONT_S, t, on ? C_BLACK : enabled ? C_WHITE : C_DIM);
-        if (!enabled) cv_line(x + 5, 39, x + 21, 23, C_DIM);
+        cv_rect(x, 20, 26, 25, enabled ? (on ? color : in ? BEETS_PAD : BEETS_RULE) : BEETS_PAPER);
+        beets_number(i + 1, t); cv_text(x + 9, 24, &FONT_S, t, on && enabled ? C_WHITE : enabled ? BEETS_INK : BEETS_MUTED);
+        if (!enabled) cv_line(x + 5, 39, x + 21, 23, BEETS_MUTED);
         if (in) cv_rect(x, 48, 26, 2, color);
     }
+    cv_rect(5, 54, 230, 1, BEETS_RULE);
     cv_blit(0, y);
 }
 static void beets_draw(void)
 {
     char t[48], n[12]; int i; BeetsState *s = &beets_ui.state;
     BeetsLaneState *l = &s->lane[beets_ui.focus];
-    cv_begin(240, 30, C_BLACK);
-    cv_text(5, 3, &FONT_B, "BEETS", C_WHITE);
-    beets_number(s->tempo, t); beets_cat(t, " BPM"); cv_text(82, 5, &FONT_XS, t, C_HI);
-    cv_text(174, 5, &FONT_XS, s->playing ? "PLAYING" : "STOPPED", s->playing ? C_HI : C_GRAY);
-    cv_text(82, 18, &FONT_T, beets_clock_external() == 1 ? "USB CLOCK" : beets_clock_external() == 2 ? "TRS CLOCK" : "INT CLOCK", C_GRAY);
+    cv_begin(240, 30, BEETS_PAPER);
+    cv_text(5, 3, &FONT_B, "BEETS", BEETS_INK);
+    beets_number(s->tempo, t); beets_cat(t, " BPM"); cv_text(82, 5, &FONT_XS, t, BEETS_ORANGE);
+    cv_text(174, 5, &FONT_XS, s->playing ? "PLAYING" : "STOPPED", s->playing ? BEETS_ORANGE : BEETS_MUTED);
+    cv_text(82, 18, &FONT_T, beets_clock_external() == 1 ? "USB CLOCK" : beets_clock_external() == 2 ? "TRS CLOCK" : "INT CLOCK", BEETS_MUTED);
     cv_blit(0, 0);
     beets_draw_lane(0, 30); beets_draw_lane(1, 88);
-    cv_begin(240, 64, C_BLACK);
-    cv_text(5, 0, &FONT_XS, beets_ui.focus ? "KNOBS: DECK B" : "KNOBS: DECK A", C_WHITE);
-    if (l->bypass) cv_text(131, 0, &FONT_XS, "STRAIGHT", C_HI);
-    else if (l->first == l->last) cv_text(148, 0, &FONT_XS, "LOCKED", C_HI);
-    else if (l->auto_next) cv_text(148, 0, &FONT_XS, "AUTO", C_HI);
+    cv_begin(240, 64, BEETS_PAPER);
+    cv_text(5, 0, &FONT_XS, beets_ui.focus ? "KNOBS: DECK B" : "KNOBS: DECK A", BEETS_INK);
+    if (l->bypass) cv_text(131, 0, &FONT_XS, "STRAIGHT", BEETS_ORANGE);
+    else if (l->first == l->last) cv_text(148, 0, &FONT_XS, "LOCKED", BEETS_ORANGE);
+    else if (l->auto_next) cv_text(148, 0, &FONT_XS, "AUTO", BEETS_ORANGE);
     for (i = 0; i < 5; i++) {
         static const char *const labels[5] = {"REPT", "SKIP", "REV", "STUT", "LOOP"};
         int x = 5 + i * 47;
-        cv_text(x, 18, &FONT_XS, labels[i], C_GRAY);
+        cv_text(x, 18, &FONT_XS, labels[i], BEETS_MUTED);
         beets_number(l->probability[i], t); beets_cat(t, "%");
-        cv_text(x, 32, &FONT_XS, t, C_WHITE);
-        cv_rect(x, 50, 40, 4, C_LINE); cv_rect(x, 50, l->probability[i] * 40 / 100, 4, C_HI);
-        if (l->events >> i & 1u) cv_rect(x, 58, 40, 2, C_WHITE);
+        cv_text(x, 32, &FONT_XS, t, BEETS_INK);
+        cv_rect(x, 50, 40, 4, BEETS_RULE); cv_rect(x, 50, l->probability[i] * 40 / 100, 4, BEETS_ORANGE);
+        if (l->events >> i & 1u) cv_rect(x, 58, 40, 2, BEETS_INK);
     }
     cv_blit(0, 147);
-    cv_begin(240, 29, C_BLACK);
-    if (beets_ui.msg_until > plat_ms()) cv_text(5, 4, &FONT_XS, beets_ui.message, C_HI);
+    cv_begin(240, 29, BEETS_PAPER);
+    if (beets_ui.msg_until > plat_ms()) cv_text(5, 4, &FONT_XS, beets_ui.message, BEETS_ORANGE);
     else {
         t[0] = 0; beets_cat(t, "A "); beets_number(100 - s->blend, n); beets_cat(t, n); beets_cat(t, " / B ");
-        beets_number(s->blend, n); beets_cat(t, n); cv_text(5, 3, &FONT_XS, t, C_GRAY);
-        cv_text(132, 3, &FONT_XS, "HOME: FULL", C_GRAY);
+        beets_number(s->blend, n); beets_cat(t, n); cv_text(5, 3, &FONT_XS, t, BEETS_MUTED);
+        cv_text(132, 3, &FONT_XS, "HOME: FULL", BEETS_MUTED);
     }
     cv_blit(0, 211);
 }
-void app_ui_init(void) { lcd_fill(0, 0, 240, 240, C_BLACK); beets_draw(); }
+void app_ui_init(void) { lcd_fill(0, 0, 240, 240, BEETS_PAPER); beets_draw(); }
 static void beets_say_cat(char *d, const char *s)
 {
     uint32_t n = 0;
@@ -402,7 +415,7 @@ void app_telemetry_snapshot(BeetsState *snapshot, BeetsTelemetryUI *ui)
     BP_END(1, snap);
     ui->focus = beets_ui.focus; ui->dirty = beets_ui.dirty;
     ui->keys = beets_ui.keys; ui->buttons = beets_ui.buttons;
-    ui->master = plat_master(); ui->frame_ms = beets_ui.last_draw;
+    ui->master = beets_control_master(plat_master()); ui->frame_ms = beets_ui.last_draw;
     ui->lights_buttons = beets_ui.lights_buttons; ui->lights_keys = beets_ui.lights_keys;
     ui->dim_buttons = beets_ui.dim_buttons; ui->dim_keys = beets_ui.dim_keys;
     if ((int32_t)(beets_ui.msg_until - now) > 0) {
@@ -419,3 +432,7 @@ void app_loop(void)
     beets_stream_poll(plat_ms());
     BP_END(0, total);
 }
+
+#if !BEETS_PROFILE || defined(PLAT_HOST)
+int app_sysex(const uint8_t *p, uint32_t n) { (void)p; (void)n; return 0; }
+#endif

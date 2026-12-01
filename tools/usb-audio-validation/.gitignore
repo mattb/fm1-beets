@@ -1,3 +1,5 @@
 .venv/
 coreaudio-inspect
 out/
+duplex-native
+duplex-native-tests

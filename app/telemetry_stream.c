@@ -1,10 +1,28 @@
 /* SPDX-License-Identifier: MIT
- * Main-loop-only telemetry. Whole frames are queued atomically or retried later;
- * never serialize/write USB from the audio ISR or use the ordinary MIDI ring.
+ * Main-loop-only telemetry. Frames use upstream's sender or are retried later;
+ * never serialize/write USB from the audio ISR. Upstream sends may wait for room.
  */
 #include "telemetry_stream.h"
 #include "plat.h"
 #include "telemetry_profile.h"
+#ifdef PLAT_WEB
+/* Browser bridge drains the same serialized frames; preserve backpressure. */
+static uint8_t web_frame[BEETS_TELEMETRY_CAPACITY];
+static uint32_t web_frame_len;
+__attribute__((used, visibility("default"))) uint8_t *beets_web_frame(void) { return web_frame; }
+__attribute__((used, visibility("default"))) uint32_t beets_web_frame_len(void) { return web_frame_len; }
+__attribute__((used, visibility("default"))) void beets_web_frame_clear(void) { web_frame_len = 0; }
+static int web_send(const uint8_t *frame, uint32_t n)
+{
+    uint32_t i;
+    if (web_frame_len || n > sizeof web_frame) return -1;
+    for (i = 0; i < n; i++) web_frame[i] = frame[i];
+    web_frame_len = n;
+    return 0;
+}
+#undef BP_SEND
+#define BP_SEND(frame, n) web_send(frame, n)
+#endif
 #define INPUT_CAP 32u
 #define STATE_DEADLINE_MS 100u
 #define RETRY_MS 20u
@@ -34,8 +52,8 @@ void beets_stream_poll(uint32_t ms)
     /* Bound idle checks and would-block retries, independent of main-loop speed. */
     if (polled && ms - last_poll < poll_interval) return;
     polled = 1; last_poll = ms; poll_interval = 1;
-    current_link = plat_midi_out_link();
-    if (!plat_usb_connected()) {
+    current_link = plat_usb_session();
+    if (!plat_usb_session()) {
         dropped += in_write - in_read;
         in_read = in_write;
         connected = 0;

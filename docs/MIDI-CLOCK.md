@@ -24,6 +24,9 @@ TRS clock/transport is forwarded to USB. USB input is never echoed back to USB,
 following fm1-base's source-mask routing convention. Song Position Pointer, MIDI
 Time Code, Link and BLE clock are not supported by this app.
 
+For future wireless synchronization, see the reusable
+[BLE-MIDI synchronization design note](BLE-MIDI-SYNC.md), based on Fomajam.
+
 ## Eurorack analog clock
 
 There is an FM1-oriented converter project: Oficina de Sonido's

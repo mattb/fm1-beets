@@ -18,7 +18,7 @@ int beets_profile_disabled(void) { return bp_mode == 2; }
 int beets_profile_send(const uint8_t *frame, uint32_t n)
 {
     int r; BP_BEGIN(t);
-    r = bp_mode == 3 ? -1 : plat_sysex_try_send(frame, n);
+    r = bp_mode == 3 ? -1 : plat_sysex_send(frame, n);
     BP_END(3, t); if (r) bp_rejected++; return r;
 }
 int app_sysex(const uint8_t *p, uint32_t n)

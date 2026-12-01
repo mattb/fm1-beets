@@ -16,6 +16,11 @@ func ids(_ object: AudioObjectID, _ selector: AudioObjectPropertySelector, _ sco
     guard AudioObjectGetPropertyData(object, &a, 0, nil, &size, &result) == noErr else { return [] }
     return result
 }
+func integer(_ object: AudioObjectID, _ selector: AudioObjectPropertySelector, _ scope: AudioObjectPropertyScope = kAudioObjectPropertyScopeGlobal) -> UInt32? {
+    var a = address(selector, scope); var value: UInt32 = 0; var size = UInt32(MemoryLayout<UInt32>.size)
+    guard AudioObjectGetPropertyData(object, &a, 0, nil, &size, &value) == noErr else { return nil }
+    return value
+}
 func format(_ stream: AudioObjectID, _ selector: AudioObjectPropertySelector) -> [String:Any]? {
     var a = address(selector); var f = AudioStreamBasicDescription(); var size = UInt32(MemoryLayout<AudioStreamBasicDescription>.size)
     guard AudioObjectGetPropertyData(stream, &a, 0, nil, &size, &f) == noErr else { return nil }
@@ -27,7 +32,11 @@ for device in ids(AudioObjectID(kAudioObjectSystemObject), kAudioHardwarePropert
     let name = string(device, kAudioObjectPropertyName) ?? ""
     if !filter.isEmpty && !name.localizedCaseInsensitiveContains(filter) { continue }
     var record: [String:Any] = ["id":device,"name":name,"uid":string(device,kAudioDevicePropertyDeviceUID) ?? NSNull()]
+    record["buffer_frames"] = integer(device,kAudioDevicePropertyBufferFrameSize) ?? NSNull()
     for (direction,scope) in [("input",kAudioDevicePropertyScopeInput),("output",kAudioDevicePropertyScopeOutput)] {
+        record[direction+"_buffer_frames"] = integer(device,kAudioDevicePropertyBufferFrameSize,scope) ?? NSNull()
+        record[direction+"_latency_frames"] = integer(device,kAudioDevicePropertyLatency,scope) ?? NSNull()
+        record[direction+"_safety_offset_frames"] = integer(device,kAudioDevicePropertySafetyOffset,scope) ?? NSNull()
         let streams = ids(device,kAudioDevicePropertyStreams,scope)
         var list = [[String:Any]](); var channels = 0
         for stream in streams {

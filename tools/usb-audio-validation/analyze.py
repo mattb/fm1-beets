@@ -44,6 +44,11 @@ else:
   # for interpolation/quantization. This detects many, not all, missing packets.
   jump_limit=2*peak*np.sin(np.pi*actual/rate)*1.5+4
   jumps=int(np.count_nonzero(np.abs(np.diff(y))>jump_limit))
+  # A continuous sine obeys this recurrence, including across packet boundaries.
+  # This also catches a held packet that resumes smoothly without a large jump.
+  residual=y[2:]-2*np.cos(2*np.pi*actual/rate)*y[1:-1]+y[:-2]
+  residual_peak=float(np.max(np.abs(residual)))
+  residual_errors=int(np.count_nonzero(np.abs(residual)>32))
   if a.expected_peak_dbfs is not None:
    expected_rms=32768*10**(a.expected_peak_dbfs/20)/np.sqrt(2)
    if abs(20*np.log10(max(rms,1e-12)/expected_rms))>1:fail.append(f'channel {ch+1} RMS level differs by more than 1 dB')
@@ -52,7 +57,8 @@ else:
   if leakage_db>-50:fail.append(f'channel {ch+1} other-tone-band leakage > -50 dB')
   if minimum_rms<rms*.5:fail.append(f'channel {ch+1} quiet/dropout window')
   if jumps:fail.append(f'channel {ch+1} discontinuities')
-  rows.append({'channel':ch+1,'active':True,'expected_hz':expected,'measured_hz':actual,'peak_pcm16':peak,'rms_pcm16':rms,'other_tone_leakage_db':leakage_db,'min_10ms_rms':minimum_rms,'large_sample_jumps':jumps})
+  if residual_errors:fail.append(f'channel {ch+1} sine recurrence residual exceeds 32 PCM16 counts')
+  rows.append({'channel':ch+1,'active':True,'expected_hz':expected,'measured_hz':actual,'peak_pcm16':peak,'rms_pcm16':rms,'other_tone_leakage_db':leakage_db,'min_10ms_rms':minimum_rms,'large_sample_jumps':jumps,'max_sine_residual_pcm16':residual_peak,'sine_residual_errors':residual_errors})
  result={'channels':rows}
 report={'result':'FAIL' if fail else 'PASS','wav':str(a.wav),'mode':a.mode,'sample_rate':rate,'frames_analyzed':len(pcm),'failures':fail,'analysis':result,'limits':['Host conversion may introduce <=2 PCM16 counts of difference','No analog output measurement','No proof against every possible dropped/repeated packet']}
 path=a.output or a.wav.with_suffix('.analysis.json');path.write_text(json.dumps(report,indent=2)+'\n');print(json.dumps(report,indent=2));raise SystemExit(bool(fail))

@@ -97,7 +97,7 @@ console.log('PASS split L/R isolation, split and mono persistence, legacy save m
 const stemsEx=await boot(); stemsEx.web_master(4096); render(stemsEx,44100);
 press(stemsEx,5); press(stemsEx,10); render(stemsEx,44100);
 assert.equal(stemsEx.web_usb_channels(),6);
-function usbBlock(ex) { return new Int32Array(ex.memory.buffer,ex.web_usb_audio(),ex.web_usb_frames()*6).slice(); }
+function usbBlock(ex) { return new Int16Array(ex.memory.buffer,ex.web_usb_audio(),ex.web_usb_frames()*6).slice(); }
 let usb=usbBlock(stemsEx);
 for(let i=0;i<usb.length;i+=6) {
   assert.equal(usb[i+2],usb[i+3]); assert.equal(usb[i+4],usb[i+5]);

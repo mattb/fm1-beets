@@ -39,7 +39,9 @@ cc -std=c99 -Wall -Wextra -Werror -O1 -g \
   -o app/build/tests/telemetry-playback-test
 app/build/tests/telemetry-playback-test
 .venv/bin/python tests/telemetry_serializer_test.py | tee app/build/tests/telemetry-serializer.log
-FM1B_SYSEX_LOG="$PWD/app/build/tests/host-telemetry.syx" app/build/host/beets_host app/tests/basic.txt app/build/tests/host | tee app/build/tests/host.log
+{ printf 'sysex_log %s/app/build/tests/host-telemetry.syx\n' "$PWD"; cat app/tests/basic.txt; } > app/build/tests/telemetry-scenario.txt
+app/build/host/beets_host app/build/tests/telemetry-scenario.txt app/build/tests/host | tee app/build/tests/host.log
 .venv/bin/python tests/telemetry_host_capture.py app/build/tests/host-telemetry.syx | tee app/build/tests/telemetry-host.log
 node tests/wasm-smoke.mjs | tee app/build/tests/wasm.log
+node tests/midi-control-wasm.mjs | tee app/build/tests/midi-control.log
 printf 'All Beets tests passed. Evidence: app/build/tests/\n'

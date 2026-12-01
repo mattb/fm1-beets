@@ -12,7 +12,7 @@ Each deck currently produces mono audio, duplicated into its pair. Stems use the
 engine's existing 0.9 headroom. Moving BLEND fully to one deck leaves the other
 available on its separate recording channels. Muting a deck silences its stem.
 Turning MASTER down silences the speaker and master pair while stems keep playing.
-Host applications may show channel numbers instead of the supplied names.
+The deck names in this table describe the routing; they are not custom USB descriptor labels.
 
 USB capture runs at the engine's native 44.1 kHz. USB playback from the computer
 to the FM1 is disabled. Stereo analog output keeps its existing mono/split option
@@ -20,24 +20,9 @@ and MASTER behavior.
 
 ## Platform contract
 
-The pinned fm1-base fork adds an opt-in `usb_audio_capture_channels` list in `fm1.toml`.
-An app supplies `APP_USB_CAPTURE` and an `app_usb_capture` callback to fill the capture
-buffer after rendering. Beets renders its engine once, retaining the deck samples
-for this callback. It does not run separate engines for USB and analog output.
+Beets uses upstream `usb_audio_channels = 6` and fills the four stem channels through `plat_usb_ch` during its render. The platform supplies the master pair and converts the stream to 16-bit PCM. The app's engine still renders once.
 
-Existing firmware can keep its TOML and `app_render` unchanged: default capture
-remains the traditional stereo mix with the existing MASTER/full-level policy.
-The default descriptors and packet PCM are tested directly against upstream.
-Additional named channels require explicit configuration. See the base's
-`include/plat.h` and `examples/usb-audio` for the API
-and a diagnostic that forces analog output to zero.
-
-The platform also supports independently named USB playback channels through
-`usb_audio_playback_channels` and `APP_USB_PLAYBACK`. Its receive callback runs
-before rendering, giving the app raw audio to process; ordinary firmware keeps the
-existing stereo mix. Beets currently exposes capture only and does not record or
-monitor USB input. The base diagnostic tests both directions with silent analog
-output.
+Our custom channel-name and symmetric multichannel playback extensions have been retired. Channel ordering stays master L/R, deck A L/R, deck B L/R, but the host now shows upstream's labels or channel numbers. USB playback is disabled in Beets. See [UPSTREAM-MIGRATION.md](UPSTREAM-MIGRATION.md) for the exact changes and losses.
 
 ## Repeating hardware tests
 

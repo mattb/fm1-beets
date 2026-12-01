@@ -8,9 +8,8 @@
 static int online = 1, blocked, count, attempts, snapshots, clocks;
 static uint32_t epoch;
 static char captured[128][BEETS_TELEMETRY_CAPACITY + 1u];
-int plat_usb_connected(void) { return online; }
-uint32_t plat_midi_out_link(void) { return epoch; }
-int plat_sysex_try_send(const uint8_t *p, uint32_t n)
+uint32_t plat_usb_session(void) { return online ? epoch + 1u : 0u; }
+int plat_sysex_send(const uint8_t *p, uint32_t n)
 {
     attempts++;
     assert(n >= 9 && n <= BEETS_TELEMETRY_CAPACITY);

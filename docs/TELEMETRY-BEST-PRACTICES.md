@@ -1,3 +1,5 @@
+> Platform update (2026-11-30): Beets now uses unmodified upstream fm1-base. The fork-specific nonblocking enqueue described below is historical. Current native telemetry uses `plat_sysex_send`, which may wait for queue space. See [the migration record](UPSTREAM-MIGRATION.md).
+
 # Building FM1 visualizers with USB MIDI, ASCII JSON and TouchOSC
 
 Beets sends state over USB MIDI to a TouchOSC display. The connection was tested

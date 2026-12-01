@@ -4,7 +4,7 @@
   "bsp_commit": "8183a06",
   "rate": 44100,
   "path": "Mac USB output channel1 -> muted FM1 diagnostic loopback -> Mac USB input channel1",
-  "timing_definition": "Application wallclock measured with time.perf_counter_ns at outgoing callback handoff and incoming callback receipt, paired using uniquely spaced impulses. Includes host buffers and scheduling; not firmware-only latency.",
+  "timing_definition": "Application wallclock measured with time.perf_counter_ns at outgoing callback entry and incoming callback receipt, paired using uniquely spaced impulses. Includes host buffers and scheduling; not firmware-only latency.",
   "runs": [
     {
       "result": "PASS",
@@ -80,5 +80,6 @@
     "CoreAudio ADC/DAC timestamps are host estimates",
     "All otherfivechannels remainedsilentwithin2PCM16counts",
     "Tests run after functional suite and house review on unchanged firmware"
-  ]
+  ],
+  "timing_clarification": "The original description called the output timestamp handoff; it was taken at callback entry. The later latency investigation records buffer-filled time separately. Original measured values are unchanged."
 }

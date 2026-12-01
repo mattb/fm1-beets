@@ -15,5 +15,5 @@ int beets_profile_send(const uint8_t *frame, uint32_t n);
 #else
 #define BP_BEGIN(name) ((void)0)
 #define BP_END(category, name) ((void)0)
-#define BP_SEND(frame, n) plat_sysex_try_send(frame, n)
+#define BP_SEND(frame, n) plat_sysex_send(frame, n)
 #endif

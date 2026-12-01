@@ -1,3 +1,5 @@
+> Platform update (2026-11-30): Beets now uses unmodified upstream fm1-base. The fork-specific nonblocking enqueue described below is historical. Current native telemetry uses `plat_sysex_send`, which may wait for queue space. See [the migration record](UPSTREAM-MIGRATION.md).
+
 # Beets USB MIDI telemetry, version 1
 
 Beets publishes its instrument and panel state as ASCII JSON inside SysEx on its

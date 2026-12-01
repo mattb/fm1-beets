@@ -1,0 +1,25 @@
+{
+  "result": "PASS",
+  "date": "2026-11-30",
+  "base": "0a31f39f6cf4d263e34debda6ebf03375c799ffb",
+  "bsp": "7a9d4da25e966b7635b6282f6da87025a4568e7e",
+  "base_local_changes": false,
+  "checks": [
+    "firmware build",
+    "host build",
+    "WASM build",
+    "Beets regression suite",
+    "MIDI control tests",
+    "display AudioWorklet runtime",
+    "Chrome live playback and controls",
+    "Chrome Stop returns zero output"
+  ],
+  "hardware_tested": false,
+  "flashed": false,
+  "losses": [
+    "custom USB channel names",
+    "prototype symmetric multichannel playback API",
+    "whole-frame nonblocking SysEx guarantee",
+    "local container mount patch"
+  ]
+}

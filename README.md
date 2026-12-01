@@ -97,7 +97,7 @@ survives restart; older saved setups load in mono. MASTER, deck mutes and the
 PRESETS blend still affect levels in split mode. At the center blend, each deck
 keeps its existing half-level contribution.
 
-USB audio exposes six named channels: **Master L/R**, **Deck A L/R** and
+USB audio exposes six channels in this order: **Master L/R**, **Deck A L/R** and
 **Deck B L/R**. The master pair follows the stereo output and its mono/split
 setting. Each deck is a mono source duplicated into its own stereo pair, captured
 after its effects and mute envelope but before BLEND and MASTER, with 0.9 headroom.
@@ -158,9 +158,15 @@ or see [the protocol and receiver example](docs/TELEMETRY.md).
 ```
 
 The monitor and hardware test require `mido` and `python-rtmidi`. The pinned
-fm1-base fork supplies atomic nonblocking SysEx output. The bounded JSON serializer is vendored MIT-licensed
+upstream fm1-base supplies SysEx output; its sender may wait for queue space. The bounded JSON serializer is vendored MIT-licensed
 [jems](app/vendor/jems/PROVENANCE.md), with ASCII Unicode escaping adaptations.
 
 For another instrument, see the [Norns porting guide](docs/NORNS-PORTING.md) and
 [visualizer integration guide](docs/TELEMETRY-BEST-PRACTICES.md).
 [Telemetry measurements](docs/TELEMETRY-PERFORMANCE.md) cover the cost on FM1.
+
+## External MIDI control
+
+Channels 1 and 2 control decks A and B. Notes 36–43 trigger slices, Program Change 0–9 selects loops, and absolute CCs cover the remaining controls. See [the complete map](docs/MIDI-CONTROL.md). The existing JSON SysEx stream supplies state feedback.
+
+The project now uses unmodified upstream fm1-base. [Migration notes](docs/UPSTREAM-MIGRATION.md) document retired fork features, including custom USB channel names and nonblocking SysEx guarantees.
